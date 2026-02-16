@@ -1,223 +1,190 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>X-Snake: Dragon Evolution</title>
-    <!-- SDKs -->
-    <script src="https://telegram.org"></script>
-    <script src="https://sad.adsgram.ai"></script>
-    <style>
-        :root { --bg: #0f172a; --panel: #1e293b; --accent: #94a308; --danger: #ef4444; }
-        body { background: var(--bg); color: #fff; font-family: 'Inter', sans-serif; margin: 0; display: flex; flex-direction: column; align-items: center; height: 100vh; overflow: hidden; }
-        
-        /* UI Header */
-        .header { width: 100%; padding: 15px; display: flex; justify-content: space-around; background: var(--panel); border-bottom: 2px solid #334155; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
-        .stat-box { text-align: center; }
-        .stat-label { font-size: 10px; color: #94a3b8; text-transform: uppercase; }
-        .stat-val { font-size: 18px; font-weight: bold; display: block; }
-
-        /* Game Display */
-        #game-wrapper { position: relative; margin-top: 20px; border: 4px solid #475569; border-radius: 15px; background: var(--accent); box-shadow: 0 0 25px rgba(148, 163, 8, 0.2); }
-        canvas { display: block; image-rendering: pixelated; }
-
-        /* Evolution Badge */
-        .evo-badge { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.6); padding: 4px 10px; border-radius: 20px; font-size: 12px; border: 1px solid var(--accent); }
-
-        /* Overlay Modals */
-        .modal { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.95); z-index: 100; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; }
-        .btn-main { background: #22c55e; color: white; border: none; padding: 12px 30px; border-radius: 30px; font-weight: bold; cursor: pointer; margin-top: 15px; transition: 0.3s; }
-        .btn-main:active { transform: scale(0.95); }
-        input { background: #334155; border: 1px solid #475569; color: white; padding: 12px; width: 80px; text-align: center; font-size: 20px; border-radius: 10px; margin: 15px 0; }
-
-        /* Controls */
-        .d-pad { display: grid; grid-template-columns: repeat(3, 75px); gap: 12px; margin-top: 25px; }
-        .ctrl-btn { width: 75px; height: 75px; background: var(--panel); border: none; border-radius: 50%; color: white; font-size: 24px; box-shadow: 0 4px #000; cursor: pointer; }
-        .ctrl-btn:active { transform: translateY(4px); box-shadow: 0 0 #000; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>X.Snake: Dragon Evolution</title>
+<style>
+body{margin:0;padding:0;background:#0f172a;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;}
+canvas{border:2px solid #334155;margin-top:10px;image-rendering:pixelated;}
+.header{width:100%;display:flex;justify-content:space-around;padding:10px;background:#1e293b;}
+.stat-box{text-align:center;}
+.stat-label{font-size:12px;color:#94a3b8;}
+.stat-val{font-size:18px;font-weight:bold;}
+.d-pad{display:grid;grid-template-columns:repeat(3,60px);gap:8px;margin:10px;}
+.ctrl-btn{width:60px;height:60px;border-radius:50%;background:#334155;color:white;font-size:20px;border:none;box-shadow:0 4px #000;cursor:pointer;}
+.ctrl-btn:active{transform:translateY(4px);box-shadow:0 0 #000;}
+.modal{display:none;position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(15,23,42,0.95);z-index:100;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;}
+.btn-main{background:#22c55e;color:white;border:none;padding:12px 25px;border-radius:30px;cursor:pointer;margin-top:10px;}
+</style>
 </head>
 <body>
 
+<!-- Header Stats -->
 <div class="header">
-    <div class="stat-box">
-        <span class="stat-label">Energy</span>
-        <span class="stat-val" id="life-display">❤️❤️❤️❤️❤️</span>
-    </div>
-    <div class="stat-box">
-        <span class="stat-label">Points</span>
-        <span class="stat-val" id="score-display">0</span>
-    </div>
+<div class="stat-box"><span class="stat-label">Energy</span><span class="stat-val" id="life-display">❤️❤️❤️</span></div>
+<div class="stat-box"><span class="stat-label">Level</span><span class="stat-val" id="level-display">1</span></div>
+<div class="stat-box"><span class="stat-label">Coins</span><span class="stat-val" id="coin-display">0</span></div>
 </div>
 
-<div id="game-wrapper">
-    <div class="evo-badge" id="evo-tag">Snake V1</div>
-    
-    <!-- Revive/Puzzle Modal -->
-    <div id="puzzle-modal" class="modal">
-        <h2 style="color:var(--danger)">Game Paused</h2>
-        <p id="puzzle-msg">Solve to continue your evolution!</p>
-        <div id="math-box">
-            <h1 id="question" style="margin:10px 0"></h1>
-            <input type="number" id="answer-input" placeholder="?">
-        </div>
-        <button class="btn-main" onclick="verifyAndReward()">Verify & Continue</button>
-        <p style="font-size:11px; color:#64748b; margin-top:10px">Powered by Adsgram</p>
-    </div>
+<!-- Game Canvas -->
+<canvas id="gameCanvas" width="320" height="320"></canvas>
 
-    <canvas id="gameCanvas" width="320" height="320"></canvas>
-</div>
-
+<!-- D-Pad Controls -->
 <div class="d-pad">
-    <button class="ctrl-btn" id="up" style="grid-column:2">▲</button>
-    <button class="ctrl-btn" id="left" style="grid-column:1">◀</button>
-    <button class="ctrl-btn" id="down" style="grid-column:2">▼</button>
-    <button class="ctrl-btn" id="right" style="grid-column:3">▶</button>
+<button class="ctrl-btn" onclick="setDir('UP')">▲</button>
+<button class="ctrl-btn" onclick="setDir('LEFT')">◀</button>
+<button class="ctrl-btn" onclick="setDir('DOWN')">▼</button>
+<button class="ctrl-btn" onclick="setDir('RIGHT')">▶</button>
 </div>
 
-Sagor Hossen, [2/16/2026 11:27 AM]
+<!-- Puzzle Modal -->
+<div class="modal" id="puzzle-modal">
+<h2 style="color:#ef4444">Solve to Continue!</h2>
+<h3 id="puzzle-question"></h3>
+<input type="number" id="puzzle-answer" placeholder="?" style="font-size:18px;padding:5px;">
+<button class="btn-main" onclick="verifyPuzzle()">Verify & Continue</button>
+</div>
+
 <script>
-    const tg = window.Telegram.WebApp;
-    tg.ready();
-    tg.expand();
+// Telegram SDK Ready
+const tg = window.Telegram?.WebApp;
+if(tg){ tg.ready(); tg.expand(); }
 
-    const canvas = document.getElementById("gameCanvas");
-    const ctx = canvas.getContext("2d");
-    const box = 20;
+// Canvas
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const box = 20;
 
-    // Adsgram Setup (Replace YOUR_BLOCK_ID)
-    const AdController = window.Adsgram ? window.Adsgram.init({ blockId: "YOUR_ADSGRAM_BLOCK_ID" }) : null;
+// Game State
+let lives = 3, coins = 0, level = 1, score = 0;
+let snake = [{x:8*box,y:10*box}];
+let dir="RIGHT";
+let food = spawnFood();
+let particles = [];
+let isRunning = true;
 
-    let score = 0, lives = 5, level = 1, isRunning = true;
-    let snake = [{x: 8 * box, y: 10 * box}];
-    let food = { x: 4*box, y: 4*box };
-    let d = "RIGHT";
-    let correctAnswer = 0;
+// Death & Cooldown Tracker
+let deathCount = 0, lastDeathTime = 0, isCooldown = false;
 
-    // Control Logic
-    const setDir = (newD) => {
-        if (newD === "LEFT" && d !== "RIGHT") d = "LEFT";
-        if (newD === "UP" && d !== "DOWN") d = "UP";
-        if (newD === "RIGHT" && d !== "LEFT") d = "RIGHT";
-        if (newD === "DOWN" && d !== "UP") d = "DOWN";
-        tg.HapticFeedback.impactOccurred('light');
-    };
+// Controls
+function setDir(d){ if(d==="UP"&&dir!=="DOWN") dir=d; if(d==="DOWN"&&dir!=="UP") dir=d; if(d==="LEFT"&&dir!=="RIGHT") dir=d; if(d==="RIGHT"&&dir!=="LEFT") dir=d; if(navigator.vibrate) navigator.vibrate(30); }
+document.addEventListener("keydown", e=>{
+    if(e.key==="ArrowUp"||e.key==="2") setDir("UP");
+    if(e.key==="ArrowDown"||e.key==="8") setDir("DOWN");
+    if(e.key==="ArrowLeft"||e.key==="4") setDir("LEFT");
+    if(e.key==="ArrowRight"||e.key==="6") setDir("RIGHT");
+});
 
-    document.getElementById("up").onclick = () => setDir("UP");
-    document.getElementById("down").onclick = () => setDir("DOWN");
-    document.getElementById("left").onclick = () => setDir("LEFT");
-    document.getElementById("right").onclick = () => setDir("RIGHT");
+// Spawn Food
+function spawnFood(){ return {x:Math.floor(Math.random()*16)*box, y:Math.floor(Math.random()*16)*box}; }
 
-    function gameLoop() {
-        if(!isRunning) return;
+// Update UI
+function updateUI(){ document.getElementById("coin-display").innerText=coins; document.getElementById("life-display").innerText="❤️".repeat(lives); document.getElementById("level-display").innerText=level; }
 
-        ctx.fillStyle = "#94a308";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+// Get Dragon Properties (Level 1–1000)
+function getDragonProps(level){
+    let props={color:"#06b6d4",tailSpark:false,wings:false,aura:false,fire:false,ice:false,lightning:false,godDragon:false};
+    if(level<=4) props.color="#06b6d4";
+    else if(level<=9) props={color:"#0ff",tailSpark:true};
+    else if(level<=14) props={color:"#8b5cf6",tailSpark:true,wings:true};
+    else if(level<=24) props={color:"#f59e0b",tailSpark:true,wings:true,fire:true,aura:true};
+    else if(level<=34) props={color:"#0ff",tailSpark:true,wings:true,aura:true,ice:true};
+    else if(level<=49) props={color:"#fff",tailSpark:true,wings:true,aura:true,lightning:true};
+    else if(level<=69) props={color:"#800080",tailSpark:true,wings:true,aura:true,fire:true,lightning:true};
+    else if(level<=99) props={color:"#ff4500",tailSpark:true,wings:true,aura:true,fire:true,phoenix:true};
+    else if(level<=149) props={color:"#ff0000",tailSpark:true,wings:true,aura:true,fire:true,shadow:true};
+    else if(level<=199) props={color:"#ff8c00",tailSpark:true,wings:true,aura:true,fire:true,shadow:true,glowingEyes:true};
+    else if(level<=299) props={color:"#00ffff",tailSpark:true,wings:true,aura:true,starryTail:true,particle:true};
+    else if(level<=499) props={color:"#ff00ff",tailSpark:true,wings:true,aura:true,fireBreath:true,particle:true};
+    else if(level<=699) props={color:"#00ff00",tailSpark:true,wings:true,aura:true,multiColor:true,particleExplosion:true};
+    else if(level<=899) props={color:"#ff1493",tailSpark:true,wings:true,aura:true,shadowAura:true,envAnimation:true};
+    else if(level<=999) props={color:"#00bfff",tailSpark:true,wings:true,aura:true,epicEffects:true};
+    else props={color:"#ffd700",tailSpark:true,wings:true,aura:true,godDragon:true,fireBreath:true,goldenGlow:true,epicEffects:true};
+    return props;
+}
 
-        // Evolution Skins
-        let snakeColor = "#1e293b";
-        let evoName = "Snake V1";
-        if(level >= 5) { snakeColor = "#06b6d4"; evoName = "Neon Cobra"; }
-        if(level >= 10) { snakeColor = "#8b5cf6"; evoName = "Viper Dragon"; }
-        if(level >= 20) { snakeColor = "#f59e0b"; evoName = "Ancient Dragon"; }
-        document.getElementById("evo-tag").innerText = evoName;
+// Draw Background (Dynamic)
+function drawBackground(){
+    const hue = Math.floor(Math.random()*360);
+    ctx.fillStyle=`hsl(${hue},30%,10%)`;
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+}
 
-        // Draw Snake
-        snake.forEach((part, i) => {
-            ctx.fillStyle = (i === 0) ? "#ef4444" : snakeColor;
-            ctx.shadowBlur = level > 5 ? 8 : 0;
-            ctx.shadowColor = snakeColor;
-            ctx.fillRect(part.x, part.y, box, box);
-            
-            // Wings for Dragon levels
-            if(level >= 10 && i === 0) {
-                ctx.fillStyle = "white";
-                ctx.fillRect(part.x-8, part.y+4, 8, 4); 
-                ctx.fillRect(part.x+20, part.y+4, 8, 4);
-            }
-        });
+// Draw Snake
+function drawSnake(){
+    const props=getDragonProps(level);
+    snake.forEach((p,i)=>{
+        ctx.fillStyle=(i===0)?"#ef4444":props.color;
+        ctx.fillRect(p.x,p.y,box,box);
+        if(props.tailSpark && i>0) particles.push({x:p.x+box/2,y:p.y+box/2,life:5,type:"spark"});
+        if(props.wings && i===0){ ctx.fillStyle="white"; ctx.fillRect(p.x-8,p.y+4,8,4); ctx.fillRect(p.x+20,p.y+4,8,4);}
+        if(props.fire && i===0) particles.push({x:p.x+box/2,y:p.y,life:10,type:"fire"});
+        if(props.aura && i===0) particles.push({x:p.x+box/2,y:p.y+box/2,life:15,type:"aura"});
+    });
+}
 
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = "#451a03"; // Food
-        ctx.fillRect(food.x, food.y, box, box);
+// Draw Food
+function drawFood(){ ctx.fillStyle="#fff"; ctx.fillRect(food.x,food.y,box,box); }
 
-        let headX = snake[0].x;
-        let headY = snake[0].y;
+// Draw Particles
+function drawParticles(){
+    for(let i=particles.length-1;i>=0;i--){
+        const p=particles[i];
+        ctx.fillStyle=(p.type==="fire")?"orange":(p.type==="spark")?"yellow":"rgba(255,255,0,0.5)";
+        ctx.fillRect(p.x,p.y,2,2);
+        p.x+=(Math.random()-0.5)*2; p.y-=1; p.life--;
+        if(p.life<=0) particles.splice(i,1);
+    }
+}
 
-        if(d === "LEFT") headX -= box;
-        if(d === "UP") headY -= box;
-        if(d === "RIGHT") headX += box;
-        if(d === "DOWN") headY += box;
+// Puzzle Trigger
+function triggerPuzzle(){
+    document.getElementById("puzzle-modal").style.display="flex";
+    const n1=Math.floor(Math.random()*50+10);
+    const n2=Math.floor(Math.random()*50+10);
+    document.getElementById("puzzle-question").innerText=`Solve ${n1}+${n2}=?`;
+    window.correctAnswer=n1+n2;
+}
+function verifyPuzzle(){
+    let ans=parseInt(document.getElementById("puzzle-answer").value);
+    if(ans===window.correctAnswer){ lives++; coins+=5; updateUI(); document.getElementById("puzzle-modal").style.display="none"; document.getElementById("puzzle-answer").value=""; }
+    else{ alert("Wrong! Restarting..."); location.reload();}
+}
 
-        // Border-less Logic
-        if (headX < 0) headX = 300; else if (headX >= 320) headX = 0;
-        if (headY < 0) headY = 300; else if (headY >= 320) headY = 0;
+// Game Loop
+function gameLoop(){
+    if(!isRunning || isCooldown) return;
 
-        if(headX === food.x && headY === food.y) {
-            score++;
-            level = Math.floor(score/3) + 1;
-            document.getElementById("score-display").innerText = score;
-            tg.HapticFeedback.notificationOccurred('success');
-            food = { x: Math.floor(Math.random()*15)*box, y: Math.floor(Math.random()*15)*box };
-        } else {
-            snake.pop();
-        }
+    drawBackground(); drawSnake(); drawFood(); drawParticles();
 
-        let newHead = { x: headX, y: headY };
+    let headX=snake[0].x; let headY=snake[0].y;
+    if(dir==="UP") headY-=box; if(dir==="DOWN") headY+=box; if(dir==="LEFT") headX-=box; if(dir==="RIGHT") headX+=box;
 
-        // Collision Logic
-        if(snake.some(p => p.x === newHead.x && p.y === newHead.y)) {
-            triggerPuzzle();
-            return;
-        }
-        snake.unshift(newHead);
+    if(headX<0) headX=canvas.width-box; if(headX>=canvas.width) headX=0;
+    if(headY<0) headY=canvas.height-box; if(headY>=canvas.height) headY=0;
+
+    // Food collision
+    if(headX===food.x && headY===food.y){ score++; coins++; if(score%3===0) level++; food=spawnFood(); updateUI();}
+    else snake.pop();
+    const newHead={x:headX,y:headY};
+
+    // Self collision + 2min/3death → 15min cooldown
+    if(snake.some(p=>p.x===newHead.x && p.y===newHead.y)){
+        const now=Date.now();
+        if(now - lastDeathTime>2*60*1000) deathCount=0; // reset if last death >2min
+        lastDeathTime=now;
+        deathCount++; lives--; updateUI();
+        if(deathCount>=3){ isCooldown=true; alert("Too many deaths! Wait 15 minutes."); setTimeout(()=>{deathCount=0;lives=3;isCooldown=false;isRunning=true;updateUI();},15*60*1000); isRunning=false; return;}
+        if(lives>0) triggerPuzzle(); else{ alert("Game Over!"); location.reload(); return;}
+        return;
     }
 
-    function triggerPuzzle() {
-        isRunning = false;
-        lives--;
-        updateHearts();
-        tg.HapticFeedback.notificationOccurred('warning');
-        
-        const n1 = Math.floor(Math.random()*40 + 10);
-        const n2 = Math.floor(Math.random()*20 + 5);
-        correctAnswer = n1 + n2;
-        document.getElementById("question").innerText = ${n1} + ${n2} = ?;
-        document.getElementById("puzzle-modal").style.display = "flex";
-    }
+    snake.unshift(newHead);
+}
 
-Sagor Hossen, [2/16/2026 11:27 AM]
-function verifyAndReward() {
-        const userAns = document.getElementById("answer-input").value;
-        if(parseInt(userAns) === correctAnswer) {
-            if(AdController) {
-                AdController.show().then(() => resumeGame()).catch(() => resumeGame());
-            } else {
-                resumeGame();
-            }
-        } else {
-            tg.HapticFeedback.notificationOccurred('error');
-            alert("Wrong answer! Restarting...");
-            location.reload();
-        }
-    }
-
-    function resumeGame() {
-        document.getElementById("puzzle-modal").style.display = "none";
-        document.getElementById("answer-input").value = "";
-        snake = [{x: 8 * box, y: 10 * box}]; // Safe reset position
-        d = "RIGHT";
-        isRunning = true;
-    }
-
-    function updateHearts() {
-        document.getElementById("life-display").innerText = "❤️".repeat(lives);
-        if(lives <= 0) {
-            alert("No more energy! Wait for refill.");
-            location.reload();
-        }
-    }
-
-    setInterval(gameLoop, 130);
+setInterval(gameLoop,120);
+updateUI();
 </script>
 </body>
 </html>
