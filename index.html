@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>X-Snake: Dragon Evolution</title>
+    <!-- SDKs -->
+    <script src="https://telegram.org"></script>
+    <script src="https://sad.adsgram.ai"></script>
+    <style>
+        :root { --bg: #0f172a; --panel: #1e293b; --accent: #94a308; --danger: #ef4444; }
+        body { background: var(--bg); color: #fff; font-family: 'Inter', sans-serif; margin: 0; display: flex; flex-direction: column; align-items: center; height: 100vh; overflow: hidden; }
+        
+        /* UI Header */
+        .header { width: 100%; padding: 15px; display: flex; justify-content: space-around; background: var(--panel); border-bottom: 2px solid #334155; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        .stat-box { text-align: center; }
+        .stat-label { font-size: 10px; color: #94a3b8; text-transform: uppercase; }
+        .stat-val { font-size: 18px; font-weight: bold; display: block; }
+
+        /* Game Display */
+        #game-wrapper { position: relative; margin-top: 20px; border: 4px solid #475569; border-radius: 15px; background: var(--accent); box-shadow: 0 0 25px rgba(148, 163, 8, 0.2); }
+        canvas { display: block; image-rendering: pixelated; }
+
+        /* Evolution Badge */
+        .evo-badge { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,0.6); padding: 4px 10px; border-radius: 20px; font-size: 12px; border: 1px solid var(--accent); }
+
+        /* Overlay Modals */
+        .modal { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.95); z-index: 100; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; }
+        .btn-main { background: #22c55e; color: white; border: none; padding: 12px 30px; border-radius: 30px; font-weight: bold; cursor: pointer; margin-top: 15px; transition: 0.3s; }
+        .btn-main:active { transform: scale(0.95); }
+        input { background: #334155; border: 1px solid #475569; color: white; padding: 12px; width: 80px; text-align: center; font-size: 20px; border-radius: 10px; margin: 15px 0; }
+
+        /* Controls */
+        .d-pad { display: grid; grid-template-columns: repeat(3, 75px); gap: 12px; margin-top: 25px; }
+        .ctrl-btn { width: 75px; height: 75px; background: var(--panel); border: none; border-radius: 50%; color: white; font-size: 24px; box-shadow: 0 4px #000; cursor: pointer; }
+        .ctrl-btn:active { transform: translateY(4px); box-shadow: 0 0 #000; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="stat-box">
+        <span class="stat-label">Energy</span>
+        <span class="stat-val" id="life-display">❤️❤️❤️❤️❤️</span>
+    </div>
+    <div class="stat-box">
+        <span class="stat-label">Points</span>
+        <span class="stat-val" id="score-display">0</span>
+    </div>
+</div>
+
+<div id="game-wrapper">
+    <div class="evo-badge" id="evo-tag">Snake V1</div>
+    
+    <!-- Revive/Puzzle Modal -->
+    <div id="puzzle-modal" class="modal">
+        <h2 style="color:var(--danger)">Game Paused</h2>
+        <p id="puzzle-msg">Solve to continue your evolution!</p>
+        <div id="math-box">
+            <h1 id="question" style="margin:10px 0"></h1>
+            <input type="number" id="answer-input" placeholder="?">
+        </div>
+        <button class="btn-main" onclick="verifyAndReward()">Verify & Continue</button>
+        <p style="font-size:11px; color:#64748b; margin-top:10px">Powered by Adsgram</p>
+    </div>
+
+    <canvas id="gameCanvas" width="320" height="320"></canvas>
+</div>
+
+<div class="d-pad">
+    <button class="ctrl-btn" id="up" style="grid-column:2">▲</button>
+    <button class="ctrl-btn" id="left" style="grid-column:1">◀</button>
+    <button class="ctrl-btn" id="down" style="grid-column:2">▼</button>
+    <button class="ctrl-btn" id="right" style="grid-column:3">▶</button>
+</div>
+
+Sagor Hossen, [2/16/2026 11:27 AM]
+<script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const box = 20;
+
+    // Adsgram Setup (Replace YOUR_BLOCK_ID)
+    const AdController = window.Adsgram ? window.Adsgram.init({ blockId: "YOUR_ADSGRAM_BLOCK_ID" }) : null;
+
+    let score = 0, lives = 5, level = 1, isRunning = true;
+    let snake = [{x: 8 * box, y: 10 * box}];
+    let food = { x: 4*box, y: 4*box };
+    let d = "RIGHT";
+    let correctAnswer = 0;
+
+    // Control Logic
+    const setDir = (newD) => {
+        if (newD === "LEFT" && d !== "RIGHT") d = "LEFT";
+        if (newD === "UP" && d !== "DOWN") d = "UP";
+        if (newD === "RIGHT" && d !== "LEFT") d = "RIGHT";
+        if (newD === "DOWN" && d !== "UP") d = "DOWN";
+        tg.HapticFeedback.impactOccurred('light');
+    };
+
+    document.getElementById("up").onclick = () => setDir("UP");
+    document.getElementById("down").onclick = () => setDir("DOWN");
+    document.getElementById("left").onclick = () => setDir("LEFT");
+    document.getElementById("right").onclick = () => setDir("RIGHT");
+
+    function gameLoop() {
+        if(!isRunning) return;
+
+        ctx.fillStyle = "#94a308";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Evolution Skins
+        let snakeColor = "#1e293b";
+        let evoName = "Snake V1";
+        if(level >= 5) { snakeColor = "#06b6d4"; evoName = "Neon Cobra"; }
+        if(level >= 10) { snakeColor = "#8b5cf6"; evoName = "Viper Dragon"; }
+        if(level >= 20) { snakeColor = "#f59e0b"; evoName = "Ancient Dragon"; }
+        document.getElementById("evo-tag").innerText = evoName;
+
+        // Draw Snake
+        snake.forEach((part, i) => {
+            ctx.fillStyle = (i === 0) ? "#ef4444" : snakeColor;
+            ctx.shadowBlur = level > 5 ? 8 : 0;
+            ctx.shadowColor = snakeColor;
+            ctx.fillRect(part.x, part.y, box, box);
+            
+            // Wings for Dragon levels
+            if(level >= 10 && i === 0) {
+                ctx.fillStyle = "white";
+                ctx.fillRect(part.x-8, part.y+4, 8, 4); 
+                ctx.fillRect(part.x+20, part.y+4, 8, 4);
+            }
+        });
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#451a03"; // Food
+        ctx.fillRect(food.x, food.y, box, box);
+
+        let headX = snake[0].x;
+        let headY = snake[0].y;
+
+        if(d === "LEFT") headX -= box;
+        if(d === "UP") headY -= box;
+        if(d === "RIGHT") headX += box;
+        if(d === "DOWN") headY += box;
+
+        // Border-less Logic
+        if (headX < 0) headX = 300; else if (headX >= 320) headX = 0;
+        if (headY < 0) headY = 300; else if (headY >= 320) headY = 0;
+
+        if(headX === food.x && headY === food.y) {
+            score++;
+            level = Math.floor(score/3) + 1;
+            document.getElementById("score-display").innerText = score;
+            tg.HapticFeedback.notificationOccurred('success');
+            food = { x: Math.floor(Math.random()*15)*box, y: Math.floor(Math.random()*15)*box };
+        } else {
+            snake.pop();
+        }
+
+        let newHead = { x: headX, y: headY };
+
+        // Collision Logic
+        if(snake.some(p => p.x === newHead.x && p.y === newHead.y)) {
+            triggerPuzzle();
+            return;
+        }
+        snake.unshift(newHead);
+    }
+
+    function triggerPuzzle() {
+        isRunning = false;
+        lives--;
+        updateHearts();
+        tg.HapticFeedback.notificationOccurred('warning');
+        
+        const n1 = Math.floor(Math.random()*40 + 10);
+        const n2 = Math.floor(Math.random()*20 + 5);
+        correctAnswer = n1 + n2;
+        document.getElementById("question").innerText = ${n1} + ${n2} = ?;
+        document.getElementById("puzzle-modal").style.display = "flex";
+    }
+
+Sagor Hossen, [2/16/2026 11:27 AM]
+function verifyAndReward() {
+        const userAns = document.getElementById("answer-input").value;
+        if(parseInt(userAns) === correctAnswer) {
+            if(AdController) {
+                AdController.show().then(() => resumeGame()).catch(() => resumeGame());
+            } else {
+                resumeGame();
+            }
+        } else {
+            tg.HapticFeedback.notificationOccurred('error');
+            alert("Wrong answer! Restarting...");
+            location.reload();
+        }
+    }
+
+    function resumeGame() {
+        document.getElementById("puzzle-modal").style.display = "none";
+        document.getElementById("answer-input").value = "";
+        snake = [{x: 8 * box, y: 10 * box}]; // Safe reset position
+        d = "RIGHT";
+        isRunning = true;
+    }
+
+    function updateHearts() {
+        document.getElementById("life-display").innerText = "❤️".repeat(lives);
+        if(lives <= 0) {
+            alert("No more energy! Wait for refill.");
+            location.reload();
+        }
+    }
+
+    setInterval(gameLoop, 130);
+</script>
+</body>
+</html>
